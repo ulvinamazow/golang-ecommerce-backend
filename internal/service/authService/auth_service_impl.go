@@ -8,24 +8,28 @@ import (
 
 	"github.com/ulvinamazow/go-backend-project/internal/auth"
 	apperrors "github.com/ulvinamazow/go-backend-project/internal/errors"
+	refreshtokenrepository "github.com/ulvinamazow/go-backend-project/internal/repository/refreshTokenRepository"
 	userrepository "github.com/ulvinamazow/go-backend-project/internal/repository/userRepository"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type authServiceImpl struct {
-	userRepo userrepository.UserRepository
-	tokenCfg auth.TokenConfig
+	userRepo         userrepository.UserRepository
+	refreshTokenRepo refreshtokenrepository.RefreshTokenRepository
+	tokenCfg         auth.TokenConfig
 }
 
 var _ AuthService = (*authServiceImpl)(nil)
 
 func NewAuthService(
 	userRepo userrepository.UserRepository,
+	refreshTokenRepo refreshtokenrepository.RefreshTokenRepository,
 	tokenCfg auth.TokenConfig,
 ) *authServiceImpl {
 	return &authServiceImpl{
-		userRepo: userRepo,
-		tokenCfg: tokenCfg,
+		userRepo:         userRepo,
+		refreshTokenRepo: refreshTokenRepo,
+		tokenCfg:         tokenCfg,
 	}
 }
 
