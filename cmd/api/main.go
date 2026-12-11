@@ -15,6 +15,7 @@ import (
 	categoryrepository "github.com/ulvinamazow/go-backend-project/internal/repository/categoryRepository"
 	productrepository "github.com/ulvinamazow/go-backend-project/internal/repository/productRepository"
 	userrepository "github.com/ulvinamazow/go-backend-project/internal/repository/userRepository"
+	authservice "github.com/ulvinamazow/go-backend-project/internal/service/authService"
 	categoryservice "github.com/ulvinamazow/go-backend-project/internal/service/categoryService"
 	productservice "github.com/ulvinamazow/go-backend-project/internal/service/productService"
 	userservice "github.com/ulvinamazow/go-backend-project/internal/service/userService"
@@ -44,6 +45,13 @@ func main() {
 
 	r.Use(gin.Logger(), gin.Recovery())
 
+	autCfg := auth.TokenConfig{
+		SecretKey: []byte(os.Getenv("JWT_SECRET_KEY")),
+		Issuer:    "ecommerce-api",
+		Audience:  "ecommerce-client",
+		TTL:       20 * time.Minute,
+	}
+
 	userRepository := userrepository.NewPostgresUserRepository(connPool)
 	productRepository := productrepository.NewPostgresProductRepository(connPool)
 	categoryRepository := categoryrepository.NewPostgresCategoryRepository(connPool)
@@ -51,17 +59,11 @@ func main() {
 	userService := userservice.NewUserService(userRepository)
 	productService := productservice.NewProductService(productRepository)
 	categoryService := categoryservice.NewCategoryService(categoryRepository)
+	authService := authservice.NewAuthService(userRepository, autCfg)
 
-	userHandler := userhandler.NewUserHandler(userService)
+	userHandler := userhandler.NewUserHandler(userService, authService)
 	productHandler := producthandler.NewProductHandler(productService)
 	categoryHandler := categoryhandler.NewCategoryController(categoryService)
-
-	autCfg := auth.TokenConfig{
-		SecretKey: []byte(os.Getenv("JWT_SECRET_KEY")),
-		Issuer:    "ecommerce-api",
-		Audience:  "ecommerce-client",
-		TTL:       20 * time.Minute,
-	}
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
@@ -72,17 +74,24 @@ func main() {
 	r.GET("/", productHandler.ListProducts)
 	r.GET("/products", productHandler.ListProducts)
 	r.GET("/products/:id", productHandler.GetProductByID)
+	r.POST("/users", userHandler.CreateUser)
+	r.POST("/login", userHandler.Login)
 
-	protected := r.Group("/")
+	protected := r.Group("/auth")
 	protected.Use(middleware.AuthMiddleware(autCfg))
 	protected.POST("/products", productHandler.CreateProduct)
 	protected.PUT("/products/:id", productHandler.UpdateProduct)
 	protected.DELETE("/products/:id", productHandler.DeleteProduct)
 
-	protected.POST("/users", userHandler.CreateUser)
 	protected.GET("/users/:id", userHandler.GetUserByID)
 	protected.PUT("/users/:id", userHandler.UpdateUser)
 	protected.DELETE("/users/:id", userHandler.DeleteUser)
+
+	protected.POST("category", categoryHandler.CreateCategory)
+	protected.GET("/categories", categoryHandler.ListCategories)
+	protected.GET("/category/:id", categoryHandler.GetCategoryByID)
+	protected.PUT("/category/:id", categoryHandler.UpdateCategory)
+	protected.DELETE("/category/:id", categoryHandler.DeleteCategory)
 
 	r.Run(":8080")
 

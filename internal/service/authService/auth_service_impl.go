@@ -17,6 +17,8 @@ type authServiceImpl struct {
 	tokenCfg auth.TokenConfig
 }
 
+var _ AuthService = (*authServiceImpl)(nil)
+
 func NewAuthService(
 	userRepo userrepository.UserRepository,
 	tokenCfg auth.TokenConfig,

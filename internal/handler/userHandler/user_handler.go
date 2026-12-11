@@ -9,15 +9,21 @@ import (
 	"github.com/ulvinamazow/go-backend-project/internal/handler"
 	"github.com/ulvinamazow/go-backend-project/internal/middleware"
 	"github.com/ulvinamazow/go-backend-project/internal/model"
+	authservice "github.com/ulvinamazow/go-backend-project/internal/service/authService"
 	userservice "github.com/ulvinamazow/go-backend-project/internal/service/userService"
 )
 
 type UserHandler struct {
 	userService userservice.UserService
+	authService authservice.AuthService
 }
 
-func NewUserHandler(userService userservice.UserService) *UserHandler {
-	return &UserHandler{userService: userService}
+func NewUserHandler(userService userservice.UserService,
+	authservice authservice.AuthService) *UserHandler {
+	return &UserHandler{
+		userService: userService,
+		authService: authservice,
+	}
 }
 
 func (userHandler *UserHandler) CreateUser(c *gin.Context) {
@@ -49,6 +55,15 @@ func (userHandler *UserHandler) CreateUser(c *gin.Context) {
 	})
 }
 
+func (userhandler *UserHandler) Login(c *gin.Context) {
+	var req userrequestdto.UserLoginRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": handler.ErrInvalidInput})
+	}
+
+	userhandler.authService.Login(c.Request.Context(), req.Email, req.Password)
+}
 func (userHandler *UserHandler) UpdateUser(c *gin.Context) {
 	userID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
