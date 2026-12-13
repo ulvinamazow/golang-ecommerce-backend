@@ -22,12 +22,12 @@ func NewPostgresCategoryRepository(db *pgxpool.Pool) CategoryRepository {
 
 func (r *postgresCategoryRepository) Create(ctx context.Context, category *model.Category) error {
 	query := `
-		INSERT INTO categories (name, created_at, updated_at)
-		VALUES ($1, NOW(), NOW())
-		RETURNING name, created_at, updated_at
+		INSERT INTO categories (name, description, created_by, created_at, updated_at)
+		VALUES ($1, $2, $3, NOW(), NOW())
+		RETURNING id, name, created_at, updated_at
 	`
-	err := r.db.QueryRow(ctx, query, category.Name).
-		Scan(&category.Name, &category.CreatedAt, &category.UpdatedAt)
+	err := r.db.QueryRow(ctx, query, category.Name, category.Description, category.CreatedBy).
+		Scan(&category.ID, &category.Name, &category.CreatedAt, &category.UpdatedAt)
 	if err != nil {
 		return repository.MapPgError("create category", err)
 	}
@@ -107,4 +107,16 @@ func (r *postgresCategoryRepository) List(ctx context.Context, limit, offset int
 		return nil, fmt.Errorf("list categories: %w", err)
 	}
 	return categories, nil
+}
+
+func (r *postgresCategoryRepository) ExistsByName(ctx context.Context, name string) (bool, error) {
+	var exists bool
+	query := `SELECT EXISTS(SELECT 1 FROM categories WHERE name ILIKE $1)`
+
+	err := r.db.QueryRow(ctx, query, name).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("failed to check category existence: %w", err)
+	}
+
+	return exists, nil
 }

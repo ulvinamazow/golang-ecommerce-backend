@@ -3,6 +3,7 @@ package categoryhandler
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	categoryrequestdto "github.com/ulvinamazow/go-backend-project/internal/DTO/request/categoryRequestDTO"
@@ -21,6 +22,12 @@ func NewCategoryController(categoryService categoryservice.CategoryService) *Cat
 }
 
 func (categoryHandler *CategoryHandler) CreateCategory(c *gin.Context) {
+	userID, err := middleware.GetUserID(c)
+	if err != nil {
+		handler.RespondError(c, err)
+		return
+	}
+
 	var req categoryrequestdto.CategoryRequestDTO
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -28,14 +35,29 @@ func (categoryHandler *CategoryHandler) CreateCategory(c *gin.Context) {
 		return
 	}
 
-	categoryID, _ := strconv.Atoi(c.Param("id"))
+	req.Name = strings.TrimSpace(req.Name)
 
-	category := &model.Category{
-		ID:   int64(categoryID),
-		Name: req.Name,
+	exists, err := categoryHandler.categoryService.ExistsByName(c.Request.Context(), req.Name)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid input",
+		})
 	}
 
-	if err := categoryHandler.categoryService.Create(c.Request.Context(), category); err != nil {
+	if exists {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "category already exists",
+		})
+		return
+	}
+
+	category := model.Category{
+		Name:        req.Name,
+		Description: req.Description,
+		CreatedBy:   userID,
+	}
+
+	if err := categoryHandler.categoryService.Create(c.Request.Context(), &category); err != nil {
 		handler.RespondError(c, err)
 		return
 	}
@@ -44,15 +66,10 @@ func (categoryHandler *CategoryHandler) CreateCategory(c *gin.Context) {
 }
 
 func (categoryHandler *CategoryHandler) DeleteCategory(c *gin.Context) {
-	var req categoryrequestdto.CategoryRequestDTO
+	categoryIdStr := c.Param("id")
 
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": handler.ErrInvalidInput.Error()})
-		return
-	}
-
-	categoryID, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
+	categoryID, err := strconv.Atoi(categoryIdStr)
+	if err != nil || categoryID < 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category ID format"})
 		return
 	}
@@ -68,7 +85,8 @@ func (categoryHandler *CategoryHandler) DeleteCategory(c *gin.Context) {
 		handler.RespondError(c, err)
 		return
 	}
-	if int64(category.Created_by) != userID {
+
+	if category.CreatedBy != userID {
 		c.JSON(http.StatusForbidden, gin.H{"error": "you are not authorized to delete this category"})
 		return
 	}
@@ -107,12 +125,13 @@ func (categoryHandler *CategoryHandler) UpdateCategory(c *gin.Context) {
 		return
 	}
 
-	if int64(category.Created_by) != userID {
+	if category.CreatedBy != userID {
 		c.JSON(http.StatusForbidden, gin.H{"error": "you are not authorized to update this category"})
 		return
 	}
 
 	category = &model.Category{
+		ID:          category.ID,
 		Name:        req.Name,
 		Description: req.Description,
 	}
@@ -126,14 +145,15 @@ func (categoryHandler *CategoryHandler) UpdateCategory(c *gin.Context) {
 }
 
 func (categoryHandler *CategoryHandler) GetCategoryByID(c *gin.Context) {
-	var req categoryrequestdto.CategoryRequestDTO
+	categoryIdStr := c.Param("id")
 
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": handler.ErrInvalidInput.Error()})
+	categoryID, err := strconv.Atoi(categoryIdStr)
+	if err != nil || categoryID < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid id parameter",
+		})
 		return
 	}
-
-	categoryID, _ := strconv.Atoi(c.Param("id"))
 
 	category, err := categoryHandler.categoryService.GetByID(c.Request.Context(), int64(categoryID))
 	if err != nil {
@@ -145,14 +165,24 @@ func (categoryHandler *CategoryHandler) GetCategoryByID(c *gin.Context) {
 }
 
 func (categoryHandler *CategoryHandler) ListCategories(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.Param("limit"))
-	offset, _ := strconv.Atoi(c.Param("offset"))
-
-	if limit == 0 {
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	if err != nil || limit <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "invalid input",
+			"error": "invalid limit parameter",
 		})
 		return
+	}
+
+	offset, err := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	if err != nil || offset < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid offset parameter",
+		})
+		return
+	}
+
+	if limit > 100 {
+		limit = 100
 	}
 
 	categories, err := categoryHandler.categoryService.List(c.Request.Context(), limit, offset)

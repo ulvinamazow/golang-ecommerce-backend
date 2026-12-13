@@ -8,12 +8,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ulvinamazow/go-backend-project/internal/auth"
 	"github.com/ulvinamazow/go-backend-project/internal/config"
+	authhandler "github.com/ulvinamazow/go-backend-project/internal/handler/authHandler"
 	categoryhandler "github.com/ulvinamazow/go-backend-project/internal/handler/categoryHandler"
 	producthandler "github.com/ulvinamazow/go-backend-project/internal/handler/productHandler"
 	userhandler "github.com/ulvinamazow/go-backend-project/internal/handler/userHandler"
 	"github.com/ulvinamazow/go-backend-project/internal/middleware"
 	categoryrepository "github.com/ulvinamazow/go-backend-project/internal/repository/categoryRepository"
 	productrepository "github.com/ulvinamazow/go-backend-project/internal/repository/productRepository"
+	refreshtokenrepository "github.com/ulvinamazow/go-backend-project/internal/repository/refreshTokenRepository"
 	userrepository "github.com/ulvinamazow/go-backend-project/internal/repository/userRepository"
 	authservice "github.com/ulvinamazow/go-backend-project/internal/service/authService"
 	categoryservice "github.com/ulvinamazow/go-backend-project/internal/service/categoryService"
@@ -45,25 +47,28 @@ func main() {
 
 	r.Use(gin.Logger(), gin.Recovery())
 
-	autCfg := auth.TokenConfig{
-		SecretKey: []byte(os.Getenv("JWT_SECRET_KEY")),
-		Issuer:    "ecommerce-api",
-		Audience:  "ecommerce-client",
-		TTL:       20 * time.Minute,
+	authCfg := auth.TokenConfig{
+		SecretKey:  []byte(os.Getenv("JWT_SECRET_KEY")),
+		Issuer:     "ecommerce-api",
+		Audience:   "ecommerce-client",
+		AccessTTL:  20 * time.Minute,
+		RefreshTTL: 14 * 24 * time.Hour,
 	}
 
 	userRepository := userrepository.NewPostgresUserRepository(connPool)
 	productRepository := productrepository.NewPostgresProductRepository(connPool)
 	categoryRepository := categoryrepository.NewPostgresCategoryRepository(connPool)
+	refreshRepository := refreshtokenrepository.NewTokenRepository(connPool)
 
 	userService := userservice.NewUserService(userRepository)
 	productService := productservice.NewProductService(productRepository)
 	categoryService := categoryservice.NewCategoryService(categoryRepository)
-	authService := authservice.NewAuthService(userRepository, autCfg)
+	authService := authservice.NewAuthService(userRepository, refreshRepository, authCfg)
 
 	userHandler := userhandler.NewUserHandler(userService, authService)
 	productHandler := producthandler.NewProductHandler(productService)
 	categoryHandler := categoryhandler.NewCategoryController(categoryService)
+	authHandler := authhandler.NewAuthHandler(authService)
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
@@ -75,13 +80,18 @@ func main() {
 	r.GET("/products", productHandler.ListProducts)
 	r.GET("/products/:id", productHandler.GetProductByID)
 	r.POST("/users", userHandler.CreateUser)
-	r.POST("/login", userHandler.Login)
+	authGroup := r.Group("/auth")
+	authGroup.POST("/login", authHandler.Login)
+	authGroup.POST("/refresh", authHandler.Refresh)
+	authGroup.POST("/logout", authHandler.Logout)
 
-	protected := r.Group("/auth")
-	protected.Use(middleware.AuthMiddleware(autCfg))
+	protected := r.Group("/api")
+
+	protected.Use(middleware.AuthMiddleware(authCfg))
 	protected.POST("/products", productHandler.CreateProduct)
 	protected.PUT("/products/:id", productHandler.UpdateProduct)
 	protected.DELETE("/products/:id", productHandler.DeleteProduct)
+	protected.POST("/logout-all", authHandler.LogoutAll)
 
 	protected.GET("/users/:id", userHandler.GetUserByID)
 	protected.PUT("/users/:id", userHandler.UpdateUser)

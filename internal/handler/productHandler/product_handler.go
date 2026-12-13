@@ -47,6 +47,7 @@ func (h *ProductHandler) CreateProduct(c *gin.Context) {
 		Description: req.Description,
 		Price:       req.Price,
 		CreatedBy:   userID,
+		CategoryID:  req.CategoryID,
 	}
 
 	if err := h.productService.Create(c.Request.Context(), product); err != nil {
@@ -78,13 +79,17 @@ func (h *ProductHandler) GetProductByID(c *gin.Context) {
 
 // PUT /products/:id
 func (h *ProductHandler) UpdateProduct(c *gin.Context) {
-	userID, err := middleware.GetUserID(c)
+	productIdStr := c.Param("id")
+
+	productID, err := strconv.Atoi(productIdStr)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": handler.ErrUnauthorized.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid id format",
+		})
 		return
 	}
 
-	productID, err := middleware.GetUserID(c)
+	userID, err := middleware.GetUserID(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": handler.ErrInvalidInput.Error()})
 		return
@@ -96,7 +101,7 @@ func (h *ProductHandler) UpdateProduct(c *gin.Context) {
 		return
 	}
 
-	product, err := h.productService.GetByID(c.Request.Context(), productID)
+	product, err := h.productService.GetByID(c.Request.Context(), int64(productID))
 	if err != nil {
 		respondError(c, err)
 		return

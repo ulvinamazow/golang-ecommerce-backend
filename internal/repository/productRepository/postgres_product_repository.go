@@ -22,12 +22,13 @@ func NewPostgresProductRepository(db *pgxpool.Pool) ProductRepository {
 
 func (r *postgresProductRepository) Create(ctx context.Context, product *model.Product) error {
 	query := `
-		INSERT INTO products (name, description, price, category_id, created_at, updated_at)
+		INSERT INTO products (name, created_by, description, price, category_id, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, NOW(), NOW())
-		RETURNING id, created_at, updated_at
+		RETURNING id, name, created_by, created_at, updated_at
 	`
-	err := r.db.QueryRow(ctx, query, product.Name, product.Description, product.Price, product.CategoryID).
-		Scan(&product.ID, &product.CreatedAt, &product.UpdatedAt)
+	err := r.db.QueryRow(ctx, query, product.Name, product.CreatedBy,
+		product.Description, product.Price, product.CategoryID).
+		Scan(&product.ID, &product.Name, &product.CreatedBy, &product.CreatedAt, &product.UpdatedAt)
 	if err != nil {
 		return repository.MapPgError("create product", err)
 	}
@@ -39,10 +40,11 @@ func (r *postgresProductRepository) GetByID(ctx context.Context, id int64) (*mod
 		SELECT id, name, description, price, category_id, created_at, updated_at
 		FROM products
 		WHERE id = $1
+		RETURNING id, name, created_by, created_at, updated_at
 	`
 	var p model.Product
 	err := r.db.QueryRow(ctx, query, id).
-		Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.CategoryID, &p.CreatedAt, &p.UpdatedAt)
+		Scan(&p.ID, &p.Name, &p.CreatedBy, &p.Description, &p.Price, &p.CategoryID, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &model.Product{}, fmt.Errorf("product %d: %w: %w", id, apperrors.ErrNotFound, err)
@@ -84,7 +86,7 @@ func (r *postgresProductRepository) Delete(ctx context.Context, id int64) error 
 
 func (r *postgresProductRepository) List(ctx context.Context, limit, offset int) ([]*model.Product, error) {
 	query := `
-		SELECT id, name, description, price, category_id, created_at, updated_at
+		SELECT id, name, description, created_by, price, category_id, created_at, updated_at
 		FROM products
 		ORDER BY id
 		LIMIT $1 OFFSET $2
@@ -98,7 +100,8 @@ func (r *postgresProductRepository) List(ctx context.Context, limit, offset int)
 	products := make([]*model.Product, 0)
 	for rows.Next() {
 		var p model.Product
-		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.CategoryID, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.CreatedBy, &p.Price,
+			&p.CategoryID, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return []*model.Product{}, fmt.Errorf("list products: %w", err)
 		}
 		products = append(products, &p)

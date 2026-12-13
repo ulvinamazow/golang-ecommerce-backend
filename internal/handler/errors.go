@@ -29,7 +29,8 @@ func RespondError(c *gin.Context, err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidInput), errors.Is(err, service.ErrInvalidInput), errors.Is(err, apperrors.ErrInvalidReference):
 		c.JSON(http.StatusBadRequest, gin.H{"error": ErrInvalidInput.Error()})
-	case errors.Is(err, ErrUnauthorized), errors.Is(err, authservice.ErrInvalidCredentials):
+	case errors.Is(err, ErrUnauthorized), errors.Is(err, authservice.ErrInvalidCredentials),
+		errors.Is(err, authservice.ErrInvalidRefreshToken):
 		c.JSON(http.StatusUnauthorized, gin.H{"error": ErrUnauthorized.Error()})
 	case errors.Is(err, ErrForbidden), errors.Is(err, service.ErrForbidden):
 		c.JSON(http.StatusForbidden, gin.H{"error": ErrForbidden.Error()})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ulvinamazow/go-backend-project/internal/model"
 	categoryrepository "github.com/ulvinamazow/go-backend-project/internal/repository/categoryRepository"
@@ -69,7 +70,7 @@ func (categoryserviceImpl *categoryServiceImpl) Delete(ctx context.Context, cate
 		return fmt.Errorf("delete category: %w", err)
 	}
 
-	if category.Created_by != int(userID) {
+	if category.CreatedBy != userID {
 		return fmt.Errorf("delete category: %w", service.ErrForbidden)
 	}
 
@@ -94,6 +95,22 @@ func (categoryserviceImpl *categoryServiceImpl) List(ctx context.Context, limit,
 	}
 
 	return categories, nil
+}
+
+func (s *categoryServiceImpl) ExistsByName(ctx context.Context, name string) (bool, error) {
+	name = strings.TrimSpace(name)
+
+	nameLen := utf8.RuneCountInString(name)
+	if nameLen < 2 || nameLen > 100 {
+		return false, fmt.Errorf("%w: category name must be between 2 and 100 characters", service.ErrInvalidInput)
+	}
+
+	exists, err := s.categoryRepo.ExistsByName(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("failed to check category existence: %w", err)
+	}
+
+	return exists, nil
 }
 
 func validateCategory(category *model.Category) error {

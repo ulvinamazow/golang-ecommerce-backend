@@ -1,18 +1,24 @@
 package auth
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 type TokenConfig struct {
-	SecretKey []byte
-	Issuer    string
-	Audience  string
-	TTL       time.Duration
+	SecretKey  []byte
+	Issuer     string
+	Audience   string
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
 }
 
 func GenerateAccessToken(cfg TokenConfig, userID string, role string) (string, error) {
@@ -24,7 +30,7 @@ func GenerateAccessToken(cfg TokenConfig, userID string, role string) (string, e
 
 			IssuedAt: jwt.NewNumericDate(now),
 
-			ExpiresAt: jwt.NewNumericDate(now.Add(cfg.TTL)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(cfg.AccessTTL)),
 
 			Issuer: cfg.Issuer,
 
@@ -92,4 +98,28 @@ func ParseAccessToken(cfg TokenConfig, tokenString string) (*CustomClaims, error
 	}
 
 	return claims, nil
+}
+
+func GenerateRefreshToken() (string, error) {
+	token := make([]byte, 32)
+	_, err := rand.Read(token)
+	if err != nil {
+		return "", err
+	}
+
+	return base64.RawURLEncoding.EncodeToString(token), nil
+}
+
+func GenerateJTI() (string, error) {
+	id, err := uuid.NewRandom()
+	if err != nil {
+		return "", err
+	}
+
+	return id.String(), nil
+}
+
+func HashRefreshToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
 }

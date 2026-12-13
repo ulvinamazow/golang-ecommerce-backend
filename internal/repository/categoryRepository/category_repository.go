@@ -12,4 +12,5 @@ type CategoryRepository interface {
 	Update(ctx context.Context, category *model.Category) error
 	Delete(ctx context.Context, categoryID int64) error
 	List(ctx context.Context, limit, offset int) ([]*model.Category, error)
+	ExistsByName(ctx context.Context, name string) (bool, error)
 }

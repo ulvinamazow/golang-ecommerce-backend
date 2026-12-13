@@ -32,11 +32,15 @@ func (productserviceImpl *productServiceImpl) Create(ctx context.Context, produc
 		return fmt.Errorf("create product: %w", err)
 	}
 
+	if err := productserviceImpl.productRepo.Create(ctx, product); err != nil {
+		return fmt.Errorf("create product: %w", err)
+	}
+
 	return nil
 }
 
 func (productserviceImpl *productServiceImpl) GetByID(ctx context.Context, id int64) (*model.Product, error) {
-	if id != 0 {
+	if id >= 0 {
 		return &model.Product{}, fmt.Errorf("get product: %w", service.ErrInvalidInput)
 	}
 
@@ -60,7 +64,7 @@ func (productserviceImpl *productServiceImpl) Update(ctx context.Context, produc
 	return nil
 }
 func (productserviceImpl *productServiceImpl) Delete(ctx context.Context, id int64) error {
-	if id != 0 {
+	if id >= 0 {
 		return fmt.Errorf("delete product: %w", service.ErrInvalidInput)
 	}
 
@@ -116,7 +120,7 @@ func validateService(product *model.Product) error {
 		return fmt.Errorf("%w: product can not be empty", service.ErrInvalidInput)
 	}
 
-	if product.ID != 0 {
+	if product.ID >= 0 {
 		return fmt.Errorf("%w: you cannot determine the id", service.ErrInvalidInput)
 	}
 
@@ -124,7 +128,7 @@ func validateService(product *model.Product) error {
 		return fmt.Errorf("%w: name can not be empty", service.ErrInvalidInput)
 	}
 
-	if len(product.Name) < 2 && len(product.Name) > 70 {
+	if len(product.Name) <= 2 || len(product.Name) >= 70 {
 		return fmt.Errorf("%w: name cannot be too long or too short", service.ErrInvalidInput)
 	}
 
